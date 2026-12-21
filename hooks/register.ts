@@ -58,8 +58,10 @@ function usd(n: number): string {
   return `US$${n < 0.01 ? n.toFixed(4) : n.toFixed(3)}`
 }
 
-// Raíces: sin \b al final, para que "refactori" cubra refactoriza/refactorizar y "compar" cubra comparación.
-const PESADO = /\b(implement|refactor|depur|debug|arquitectur|diseñ|migr[ae]|optimiz|anali[zs]|analy[sz]|revis|audit|corrig|corregir|arregl|escribe (un|una|el|la) (script|funci|clase|programa|test|mod)|crea (un|una) (app|proyecto|script|mod|api|componente)|planifi|plan\b|compar|investig|demuestr|explica (en detalle|a fondo)|paso a paso|fix|build|design|review|write (a|the) (script|function|test|class)|stack ?trace|traceback|exception)/i
+// Raíces: sin \b al final, para que "refactori" cubra refactoriza/refactorizar y "compara" cubra comparación.
+// arregl y compar llevan la vocal del verbo: arregla/arregle/arréglalo sí, arreglo(s)/arreglado no;
+// compara/compare/comparación sí, comparado(s)/comparable/compartir no.
+const PESADO = /\b(implement|refactor|depur|debug|arquitectur|diseñ|migr[ae]|optimiz|anali[zs]|analy[sz]|revis|audit|corrig|corregir|arr[eé]gl(?:a(?!d)|á|e)|escribe (un|una|el|la) (script|funci|clase|programa|test|mod)|crea (un|una) (app|proyecto|script|mod|api|componente)|planifi|plan\b|comp[aá]r(?:a(?!d|bl)|á|e(?![cz]))|investig|demuestr|explica (en detalle|a fondo)|paso a paso|fix|build|design|review|write (a|the) (script|function|test|class)|stack ?trace|traceback|exception)/i
 const SIMPLE = /^(qu[eé]|cu[aá]l|cu[aá]ndo|d[oó]nde|qui[eé]n|c[oó]mo se (dice|escribe|llama)|traduce|define|significa|resume|hola|gracias|ok|s[ií]|no|what|which|when|where|who|translate|define)\b/i
 
 // La app de escritorio añade avisos ocultos (<system-reminder>…) llenos de rutas: no son de la persona.
@@ -226,6 +228,8 @@ let proximoAviso = 0
 // La respuesta en curso recibió el aviso: al terminar se compacta y se continúa sola.
 let pausaPorContexto = false
 let continuaciones = 0
+// Compactaciones que quedaron hechas en esta sesión: $.command.run no dice si /compact compactó o no.
+let compactaciones = 0
 let ultimaMemoria = 'todavía no se ha guardado memoria en esta sesión'
 
 // Instrucciones de toda compactación: la memoria de trabajo, más la memoria guardada antes, para que
@@ -247,6 +251,7 @@ async function instrucciones($: EngineInterface, propias?: string): Promise<stri
 async function guardarMemoria($: EngineInterface, r: SessionCompactResult) {
   if (!r.messages) return
   compactadaEnSesion = true
+  compactaciones += 1
   const resumen = r.messages.find(m => m.text.trim())?.text.trim()
   if (resumen) {
     const fecha = new Date(await $.clock.now()).toISOString().slice(0, 16).replace('T', ' ')
@@ -517,13 +522,30 @@ export const register: Register = on => {
           .compact({ instructions: await instrucciones($) })
           .catch(() => undefined)
         compactandoPropia = false
-        if (r) await guardarMemoria($, r)
-        else $.ui.toast('No se pudo compactar automáticamente. Puedes escribir /compact.')
+        const enPausa = pausaPorContexto
         // Si la respuesta se detuvo por el aviso de contexto, la tarea sigue sola, ya compactada.
-        if (r?.messages && pausaPorContexto && continuaciones < MAX_CONTINUACIONES) {
+        const continuar = () => {
+          if (!enPausa || continuaciones >= MAX_CONTINUACIONES) return
           continuaciones += 1
           forzado = 'opus'
           void $.prompt.submit({ text: CONTINUAR })
+        }
+        if (r) {
+          await guardarMemoria($, r)
+          if (r.messages) continuar()
+        } else {
+          // En sesiones headless (la nube, las apps, -p) el motor rechaza siempre $.session.compact, pero
+          // sí corre /compact. Va sin await: el comando espera a que el turno termine, y el turno a este
+          // hook. Las instrucciones y la memoria las pone el hook de session.compact.
+          const antes = compactaciones
+          void $.command
+            .run({ command: 'compact' })
+            .then(() => (compactaciones > antes ? undefined : 'el motor no compactó'), (x: unknown) => String(x))
+            .then(fallo => {
+              if (fallo === undefined) return continuar()
+              ultimaMemoria = `La última compactación automática falló: ${fallo}`
+              $.ui.toast('No se pudo compactar automáticamente. Puedes escribir /compact.')
+            })
         }
       }
       // Una respuesta cortada (error, límite, interrupción) no compacta; la próxima que termine bien sí,

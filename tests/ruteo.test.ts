@@ -43,6 +43,20 @@ test('refactorizar en infinitivo se queda en el modelo de la sesión', async ($,
   expect(await correr($, on, 'Hay que refactorizar el panel')).toEqual(['opus'])
 })
 
+test('"arreglos" como sustantivo no cuenta como tarea pesada', async ($, on) => {
+  expect(await correr($, on, '¿Cuánto duran los arreglos florales?')).toEqual(['haiku'])
+})
+
+test('"comparadas" como adjetivo no cuenta como tarea pesada', async ($, on) => {
+  expect(await correr($, on, '¿Qué ciudad es más cara, comparadas Lima y Quito?')).toEqual(['haiku'])
+})
+
+for (const texto of ['Arregla el filtro', 'Arréglalo por favor', 'Hay que arreglar el panel', 'Quiero que arregles el menú', 'Compara las dos opciones', 'Compáralos', 'Hay que comparar precios', 'Haz una comparación']) {
+  test(`el verbo de tarea sigue contando como pesado: ${texto}`, async ($, on) => {
+    expect(await correr($, on, texto)).toEqual(['opus'])
+  })
+}
+
 test('en una conversación larga una pregunta corta no cambia de modelo', async ($, on) => {
   expect(await correr($, on, '¿Qué hora es en Tokio?', 1, 40)).toEqual(['opus'])
 })
@@ -92,8 +106,8 @@ test('un aviso enviado por separado no tapa lo que se escribió', async ($, on) 
 const AHORA = Date.UTC(2026, 11, 19, 15, 30)
 const MIN = 60_000
 
-function motor(on: any, opciones: { tokens: number; memoria?: string; notas?: string; cacheVenceEn?: number; ttl?: '5m' | '1h' }) {
-  const registro = { clasificaciones: 0, modelos: [] as string[], enviados: [] as string[], herramientas: [] as any[], compactaciones: [] as string[], escrituras: [] as { path: string; text: string }[], estado: [] as string[], avisos: [] as string[] }
+function motor(on: any, opciones: { tokens: number; memoria?: string; notas?: string; cacheVenceEn?: number; ttl?: '5m' | '1h'; headless?: boolean; compactar?: () => Promise<unknown> }) {
+  const registro = { clasificaciones: 0, modelos: [] as string[], enviados: [] as string[], comandos: [] as string[], herramientas: [] as any[], compactaciones: [] as string[], escrituras: [] as { path: string; text: string }[], estado: [] as string[], avisos: [] as string[] }
   on('session.usage', () => ({
     value: {
       startedAt: 0,
@@ -128,7 +142,14 @@ function motor(on: any, opciones: { tokens: number; memoria?: string; notas?: st
     registro.avisos.push(e.text)
     return { value: undefined }
   })
+  // Como el motor en una sesión headless (nube, apps, -p): rechaza $.session.compact, pero /compact corre.
+  on('command.run', { command: 'compact' }, async () => {
+    registro.comandos.push('compact')
+    await opciones.compactar?.()
+    return {}
+  })
   on('session.compact', (_: any, e: any) => {
+    if (opciones.headless && e.trigger !== 'manual') throw new Error('not available in a headless (-p / SDK) session yet')
     registro.compactaciones.push(e.instructions ?? '')
     return { messages: [{ role: 'user', text: 'RESUMEN: el panel usa datos/jugadores.json', toolUses: [] }], tokensBefore: opciones.tokens, tokensAfter: 12_000 }
   })
@@ -183,6 +204,47 @@ test('pasado el umbral, se compacta al terminar el turno y se guarda la memoria'
   expect(r.compactaciones[0]).toContain('memoria de trabajo')
   expect(r.escrituras[0]?.path).toMatch(/[\\/].claude[\\/]memoria-sesion.md$/)
   expect(r.escrituras[0]?.text).toContain('RESUMEN: el panel usa datos/jugadores.json')
+})
+
+// La compactación por comando corre después de que el hook de turn.complete termina.
+const manual = ($: any) => () => $.session.compact({ trigger: 'manual', messages: [{ role: 'user', text: 'Implementa el filtro', toolUses: [] }] })
+const asentar = async ($: any) => {
+  for (let i = 0; i < 30; i++) await $.command.run({ command: 'ruteo', args: 'memoria' })
+}
+
+test('en una sesión headless, donde $.session.compact se rechaza, se compacta con /compact', async ($, on) => {
+  const r = motor(on, { tokens: 180_000, headless: true, compactar: manual($) })
+  await turno($, 'Implementa el filtro del panel', 't1')
+  await asentar($)
+  expect(r.comandos).toEqual(['compact'])
+  expect(r.compactaciones.length).toBe(1)
+  expect(r.compactaciones[0]).toContain('memoria de trabajo')
+  expect(r.escrituras[0]?.text).toContain('RESUMEN: el panel usa datos/jugadores.json')
+  expect(r.enviados).toEqual([])
+})
+
+test('en una sesión headless, tras la pausa por contexto la tarea sigue sola', async ($, on) => {
+  const r = motor(on, { tokens: 180_000, headless: true, compactar: manual($) })
+  await ($ as any).turn.start({ text: 'Revisa todas las pantallas', turnId: 'h1' })
+  await ($ as any).tool.call({ tool: 'Bash', command: 'ls' })
+  await terminar($, 'h1')
+  await asentar($)
+  expect(r.compactaciones.length).toBe(1)
+  expect(r.enviados.length).toBe(1)
+  expect(r.enviados[0]).toContain('Continúa la tarea')
+})
+
+test('si tampoco se puede con /compact, lo dice con el motivo y no continúa sola', async ($, on) => {
+  const r = motor(on, { tokens: 180_000, headless: true })
+  await ($ as any).turn.start({ text: 'Revisa todas las pantallas', turnId: 'h2' })
+  await ($ as any).tool.call({ tool: 'Bash', command: 'ls' })
+  await terminar($, 'h2')
+  await asentar($)
+  expect(r.compactaciones).toEqual([])
+  expect(r.enviados).toEqual([])
+  expect(r.avisos.at(-1)).toContain('No se pudo compactar')
+  const m = await ($ as any).command.run({ command: 'ruteo', args: 'memoria' })
+  expect(m.text).toContain('La última compactación automática falló')
 })
 
 test('la compactación integra la memoria guardada antes', async ($, on) => {

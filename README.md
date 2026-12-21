@@ -27,6 +27,8 @@ Cada mensaje hace que el modelo relea toda la conversación, y Claude Code por s
 - La memoria se guarda en `.claude/memoria-sesion.md`, en la carpeta del proyecto. En cada compactación se integra la memoria anterior, para que lo importante no se pierda resumen tras resumen.
 - Una sesión nueva en el mismo proyecto parte con esa memoria en su contexto.
 - `/compact` y la compactación automática de Claude Code también producen y guardan la memoria.
+- En la terminal el mod compacta con la API del motor. En la nube, las apps y `claude -p` el motor rechaza esa llamada, así que el mod corre `/compact` al terminar el turno; ahí verás el comando en la conversación. Un `claude -p` de un solo mensaje que pase el umbral también compacta antes de cerrar.
+- Si la compactación automática falla, `/ruteo memoria` muestra el motivo.
 - `/ruteo umbral 200` cambia el umbral (en miles de tokens, mínimo 50). `/ruteo memoria` muestra dónde está el archivo y cuándo se guardó.
 
 ### Tareas largas
