@@ -1,4 +1,5 @@
 <!-- Notas de memoria de ruteo-modelo: Claude las agrega con la herramienta "recordar". Puedes editarlas o borrarlas a mano. -->
 
 - [2026-12-21] (error-solucion) La compactación automática no ocurría: en sesiones headless/SDK (nube, apps, -p) $.session.compact siempre se rechaza ("not available in a headless session") y el catch de turn.complete en hooks/register.ts lo ocultaba. Arreglo: $.command.run({command:'compact'}) sin await dentro del hook. $.prompt.submit('/compact') también se rechaza. reason/isAborted llegan bien ('answer', false).
-- [2026-12-21] (estado) 0.4.2 terminada (compactación por /compact en headless y raíces arregl/compar). Sin resolver: PESADO aún atrapa "revista" (revis) y "migraña" (migra); tras compactar, la barra muestra el ctx viejo hasta el turno siguiente; no se probó en la app de escritorio.
+- [2026-12-21] (estado) 0.4.3 en main: revis ya no atrapa "revista" ni migra "migraña" (revisión y migración sí cuentan). Pendiente: tras compactar, la barra muestra el ctx viejo hasta el turno siguiente; la compactación no se probó en la app de escritorio.
+- [2026-12-21] (preferencia) En ruteo-modelo los cambios se suben directo a main, sin pull request, tras pasar claude plugin test, validate y tsc. .claude/ no va a main (repo público): las notas viven en la rama claude/pensive-allen-8jujh4.
