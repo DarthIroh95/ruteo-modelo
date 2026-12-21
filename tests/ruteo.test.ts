@@ -114,7 +114,7 @@ test('un aviso enviado por separado no tapa lo que se escribió', async ($, on) 
 const AHORA = Date.UTC(2026, 11, 19, 15, 30)
 const MIN = 60_000
 
-function motor(on: any, opciones: { tokens: number; memoria?: string; notas?: string; cacheVenceEn?: number; ttl?: '5m' | '1h'; headless?: boolean; compactar?: () => Promise<unknown> }) {
+function motor(on: any, opciones: { tokens: number; memoria?: string; notas?: string; cacheVenceEn?: number; ttl?: '5m' | '1h'; headless?: boolean; respuesta?: string; compactar?: () => Promise<unknown> }) {
   const registro = { clasificaciones: 0, modelos: [] as string[], enviados: [] as string[], comandos: [] as string[], herramientas: [] as any[], compactaciones: [] as string[], escrituras: [] as { path: string; text: string }[], estado: [] as string[], avisos: [] as string[] }
   on('session.usage', () => ({
     value: {
@@ -135,7 +135,14 @@ function motor(on: any, opciones: { tokens: number; memoria?: string; notas?: st
     registro.escrituras.push({ path: e.path, text: e.content ?? e.text ?? e.data })
     return { value: { version: 1 } }
   })
-  on('session.messages', () => ({ value: [{ role: 'user', text: 'Implementa el filtro del panel', toolUses: [] }] }))
+  on('session.messages', () => ({
+    value: [
+      { role: 'user', text: 'Implementa el filtro del panel', toolUses: [] },
+      ...(opciones.respuesta === undefined ? [] : [{ role: 'assistant', text: opciones.respuesta, toolUses: [] }]),
+      // El motor puede dejar filas sin texto o de comandos después de la respuesta.
+      { role: 'user', text: '<command-name>/model</command-name>', toolUses: [] },
+    ],
+  }))
   on('clock.now', () => ({ value: AHORA }))
   on('session.model', () => ({ value: 'claude-opus-5-5' }))
   on('model.classify', () => {
@@ -454,3 +461,42 @@ test('las notas se guardan en la raíz del proyecto aunque se trabaje en una sub
   await ($ as any).tool.call({ tool: 'mcp__ruteo-modelo__recordar', nota: 'Dato de prueba', tipo: 'estado' })
   expect(r.escrituras[0]?.path).toBe('/proyecto/.claude/memoria-notas.md')
 })
+
+// ---- Confirmaciones cortas: pesan lo que pesaba la propuesta ----
+
+const PROPUESTA_CODIGO = 'La tabla está entera en memoria.\n\n¿Preparo esa versión de la sonda en la copia de trabajo para que la pruebes?'
+const PROPUESTA_CHARLA = 'Un mutex es un candado: solo un hilo entra a la vez.\n\n¿Quieres otro ejemplo?'
+
+for (const texto of ['Sí, prepárala', 'sí', 'si', 'dale', 'Ok', 'Hazlo', 'Prepárala por favor', 'adelante', 'De acuerdo, súbelo', 'yes']) {
+  test(`una confirmación de una tarea va al modelo de la sesión: ${texto}`, async ($, on) => {
+    const r = motor(on, { tokens: 40_000, cacheVenceEn: 50 * MIN, respuesta: PROPUESTA_CODIGO })
+    await pasos($, texto, 't1')
+    expect(r.modelos).toEqual(['opus'])
+  })
+}
+
+test('una confirmación hereda el peso aunque la tarea se nombre antes de la pregunta', async ($, on) => {
+  const r = motor(on, { tokens: 40_000, cacheVenceEn: 50 * MIN, respuesta: 'Haría falta implementar el filtro.\n\n¿Seguimos?' })
+  await pasos($, 'sí', 't1')
+  expect(r.modelos).toEqual(['opus'])
+})
+
+test('una confirmación sin respuesta anterior a la vista va al modelo de la sesión', async ($, on) => {
+  const r = motor(on, { tokens: 40_000, cacheVenceEn: 50 * MIN })
+  await pasos($, 'sí', 't1')
+  expect(r.modelos).toEqual(['opus'])
+})
+
+test('una confirmación de algo liviano sigue yendo a Haiku', async ($, on) => {
+  const r = motor(on, { tokens: 40_000, cacheVenceEn: 50 * MIN, respuesta: PROPUESTA_CHARLA })
+  await pasos($, 'sí', 't1')
+  expect(r.modelos).toEqual(['haiku'])
+})
+
+for (const texto of ['lo hago ahora?', '¿Qué hora es en Tokio?', 'ok, gracias', 'gracias', 'no', 'Silvia vive en Lima']) {
+  test(`lo que no es una confirmación no hereda el peso de la propuesta: ${texto}`, async ($, on) => {
+    const r = motor(on, { tokens: 40_000, cacheVenceEn: 50 * MIN, respuesta: PROPUESTA_CODIGO })
+    await pasos($, texto, 't1')
+    expect(r.modelos).toEqual(['haiku'])
+  })
+}

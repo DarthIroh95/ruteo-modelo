@@ -6,6 +6,8 @@ En modo auto cada turno pasa por dos preguntas.
 
 La primera es si Haiku lo puede responder bien. Una heurística local, que no gasta tokens, manda a la sesión los mensajes con código, rutas de archivo, verbos como implementa, depura, refactoriza o analiza, y los textos largos. Los textos cortos y las preguntas directas quedan como candidatos a Haiku. Si la heurística duda, Haiku clasifica el mensaje con una llamada mínima, pero solo cuando la segunda pregunta ya dijo que conviene.
 
+Una confirmación corta ("sí", "dale", "hazlo", "sí, prepárala") pesa lo que pese lo último que propuso Claude. Si la respuesta anterior habla de código o archivos, o termina ofreciendo un trabajo, va a la sesión. Si ofrecía algo liviano, como otro ejemplo, puede ir a Haiku. Cuando no hay respuesta anterior a la vista, va a la sesión.
+
 La segunda es si conviene en dólares. El mod estima el costo del turno en cada modelo con la lista de precios oficial (al 2026-12-10) y lo que cada uno tiene en caché:
 
 - Lo que el modelo ya tiene en caché y sigue vivo se cobra como lectura de caché. El resto se cobra como escritura (1,25× la entrada con vida de 5 minutos, 2× con vida de 1 hora).

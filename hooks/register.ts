@@ -70,14 +70,47 @@ function limpiar(texto: string): string {
   return texto.replace(/<system-reminder>[\s\S]*?(<\/system-reminder>|$)/g, '').trim()
 }
 
+// Bloques de código, diffs, nombres de archivo y rutas.
+const CODIGO = /```|^\s*(diff|\+\+\+|---)|\b\w+\.(ts|tsx|js|py|go|rs|java|json|ya?ml|md|sh)\b|\/[\w.-]+\//m
+
 function puntuar(texto: string): 'simple' | 'pesado' | 'duda' {
   const t = texto.trim()
   if (t.length === 0) return 'pesado'
-  if (/```|^\s*(diff|\+\+\+|---)|\b\w+\.(ts|tsx|js|py|go|rs|java|json|ya?ml|md|sh)\b|\/[\w.-]+\//m.test(t)) return 'pesado'
+  if (CODIGO.test(t)) return 'pesado'
   if (PESADO.test(t)) return 'pesado'
   if (t.length > 600) return 'pesado'
   if (t.length < 160 && (SIMPLE.test(t) || t.split(/\s+/).length <= 12)) return 'simple'
   return 'duda'
+}
+
+// ---- Confirmaciones cortas ----
+// "Sí, prepárala" es corto, pero aprueba lo que Claude acaba de proponer: pesa lo que pese esa propuesta.
+const CONFIRMA =
+  /^[¡\s]*(s[ií]p?|ok(ey|ay)?|dale|vale|bueno|claro|listo|perfecto|genial|adelante|procede|contin[uú]a|sigue|hazl[oa]s?|h[aá]gal[oa]s?|de acuerdo|por supuesto|me parece bien|yes|yep|sure|go ahead|do it|[a-zñ]*[áéí][a-zñ]*l[oa]s?)(?!\p{L})/iu
+// "Ok, gracias" cierra el tema, no aprueba nada.
+const CIERRA = /^\W*(ok(ey|ay)?|vale|bueno|listo|perfecto|genial)\W+(muchas )?gracias\W*$/i
+// Trabajo ofrecido en la pregunta final, en primera persona o infinitivo: "¿Preparo esa versión?".
+const OFRECE =
+  /(?<!\p{L})(prepar|corrij|arregl|agreg|añad|aplic|escrib|program|public|sub[oa]|subir|instal|ejecut|prueb|probar|borr|elimin|cambi|mejor[oa]r?(?=\s+(el|la|los|las|es[eta]))|modific|actualiz|cre[oe]|crear|hago|constru|integr|conect|reescrib|mont[oe])/iu
+
+function esConfirmacion(texto: string): boolean {
+  return texto.length <= 80 && !texto.includes('?') && CONFIRMA.test(texto) && !CIERRA.test(texto)
+}
+
+function propuestaPesada(respuesta: string): boolean {
+  // El largo de la respuesta no cuenta: una explicación larga también puede ofrecer algo liviano.
+  if (CODIGO.test(respuesta) || PESADO.test(respuesta)) return true
+  const pregunta = respuesta.slice(-600).split('¿').slice(1).pop()
+  return pregunta !== undefined && OFRECE.test(pregunta)
+}
+
+// Se lee de la conversación y no de turn.complete, para que sirva también tras reiniciar Claude Code.
+// Sin respuesta a la vista (recién compactada, por ejemplo) no se sabe qué se aprueba: va a la sesión.
+async function confirmaTrabajo($: EngineInterface): Promise<boolean> {
+  const filas = await $.session.messages({ last: 20 }).catch(() => undefined)
+  if (filas === undefined || 'deny' in filas) return true
+  const respuesta = filas.filter(f => f.role === 'assistant' && f.text.trim()).pop()?.text
+  return respuesta === undefined || propuestaPesada(respuesta)
 }
 
 // ---- Medidor de contexto y memoria de sesión ----
@@ -400,6 +433,8 @@ export const register: Register = on => {
       const p = puntuar(texto)
       if (p === 'pesado') {
         motivo = 'heurística: pesado'
+      } else if (esConfirmacion(texto) && (await confirmaTrabajo($))) {
+        motivo = 'confirma una propuesta de trabajo'
       } else {
         // 2. ¿Conviene en dólares? Costo del turno en cada modelo según lo que tiene en caché.
         const ahora = await $.clock.now().catch(() => Date.now())
