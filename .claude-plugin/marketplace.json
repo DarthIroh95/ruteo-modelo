@@ -1,0 +1,11 @@
+{
+  "name": "ruteo-modelo",
+  "owner": { "name": "DarthIroh95" },
+  "plugins": [
+    {
+      "name": "ruteo-modelo",
+      "source": "./",
+      "description": "Envía las preguntas simples a Haiku cuando conviene en costo, mide tokens por modelo y compacta las sesiones largas como memoria de trabajo"
+    }
+  ]
+}

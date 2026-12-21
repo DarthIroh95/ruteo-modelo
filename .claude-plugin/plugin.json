@@ -1,0 +1,1 @@
+{ "name": "ruteo-modelo", "version": "0.4.1", "description": "Envía las preguntas simples a Haiku, mide el contexto y lo compacta como memoria de trabajo para que las sesiones largas no relean todo", "types": "./types/index.d.ts" }
