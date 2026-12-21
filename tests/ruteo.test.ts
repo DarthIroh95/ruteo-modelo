@@ -51,7 +51,15 @@ test('"comparadas" como adjetivo no cuenta como tarea pesada', async ($, on) => 
   expect(await correr($, on, '¿Qué ciudad es más cara, comparadas Lima y Quito?')).toEqual(['haiku'])
 })
 
-for (const texto of ['Arregla el filtro', 'Arréglalo por favor', 'Hay que arreglar el panel', 'Quiero que arregles el menú', 'Compara las dos opciones', 'Compáralos', 'Hay que comparar precios', 'Haz una comparación']) {
+test('"revista" como sustantivo no cuenta como tarea pesada', async ($, on) => {
+  expect(await correr($, on, '¿Qué es una revista científica?')).toEqual(['haiku'])
+})
+
+test('"migraña" como sustantivo no cuenta como tarea pesada', async ($, on) => {
+  expect(await correr($, on, '¿Qué causa la migraña?')).toEqual(['haiku'])
+})
+
+for (const texto of ['Revisa el panel', 'Haz una revisión del menú', 'Haz la migración a Postgres', 'Hay que migrar la base de datos', 'Arregla el filtro','Arréglalo por favor', 'Hay que arreglar el panel', 'Quiero que arregles el menú', 'Compara las dos opciones', 'Compáralos', 'Hay que comparar precios', 'Haz una comparación']) {
   test(`el verbo de tarea sigue contando como pesado: ${texto}`, async ($, on) => {
     expect(await correr($, on, texto)).toEqual(['opus'])
   })

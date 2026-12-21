@@ -61,7 +61,8 @@ function usd(n: number): string {
 // Raíces: sin \b al final, para que "refactori" cubra refactoriza/refactorizar y "compara" cubra comparación.
 // arregl y compar llevan la vocal del verbo: arregla/arregle/arréglalo sí, arreglo(s)/arreglado no;
 // compara/compare/comparación sí, comparado(s)/comparable/compartir no.
-const PESADO = /\b(implement|refactor|depur|debug|arquitectur|diseñ|migr[ae]|optimiz|anali[zs]|analy[sz]|revis|audit|corrig|corregir|arr[eé]gl(?:a(?!d)|á|e)|escribe (un|una|el|la) (script|funci|clase|programa|test|mod)|crea (un|una) (app|proyecto|script|mod|api|componente)|planifi|plan\b|comp[aá]r(?:a(?!d|bl)|á|e(?![cz]))|investig|demuestr|explica (en detalle|a fondo)|paso a paso|fix|build|design|review|write (a|the) (script|function|test|class)|stack ?trace|traceback|exception)/i
+// revis no atrapa "revista" ni migra atrapa "migraña"; revisión y migración sí cuentan.
+const PESADO = /\b(implement|refactor|depur|debug|arquitectur|diseñ|migr(?:a(?!ñ)|e)|optimiz|anali[zs]|analy[sz]|revis(?!t)|audit|corrig|corregir|arr[eé]gl(?:a(?!d)|á|e)|escribe (un|una|el|la) (script|funci|clase|programa|test|mod)|crea (un|una) (app|proyecto|script|mod|api|componente)|planifi|plan\b|comp[aá]r(?:a(?!d|bl)|á|e(?![cz]))|investig|demuestr|explica (en detalle|a fondo)|paso a paso|fix|build|design|review|write (a|the) (script|function|test|class)|stack ?trace|traceback|exception)/i
 const SIMPLE = /^(qu[eé]|cu[aá]l|cu[aá]ndo|d[oó]nde|qui[eé]n|c[oó]mo se (dice|escribe|llama)|traduce|define|significa|resume|hola|gracias|ok|s[ií]|no|what|which|when|where|who|translate|define)\b/i
 
 // La app de escritorio añade avisos ocultos (<system-reminder>…) llenos de rutas: no son de la persona.
